@@ -222,14 +222,11 @@ def search(query):
         rprint(f"[bold red]No matches found for '{query}'.[/bold red]")
         return
         
-    table = Table(title=f"Search Results for '{query}'", style="cyan")
-    table.add_column("Code", style="magenta", justify="left")
-    table.add_column("Country", style="green", justify="left")
-    
+    rprint(f"\n[bold green]Found {len(found_matches)} matches for '{query}':[/bold green]")
     for code, country in found_matches:
-        table.add_row(code, country)
-
-    console.print(table)
+        rprint(f" • [bold]{code}[/bold] is the currency for [green]{country}[/green]")
+    
+    console.print()
 
 @currency_cli.command(name="live-convert")
 @click.argument("amount", type=float)
