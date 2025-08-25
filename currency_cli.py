@@ -3,7 +3,9 @@
 import os
 import json
 import time
+from dotenv import load_dotenv
 from datetime import datetime, timedelta
+import difflib
 
 import click
 import requests
@@ -14,10 +16,13 @@ from rich import print as rprint
 # Import the currency data from the separate file
 from currency_data import CURRENCY_DATA
 
-# --- Configuration ---
-# You need to get a free API key from https://www.exchangerate-api.com/
-# Sign up, get your key, and paste it here.
-API_KEY = "228e1e8b9a7f2a83d8f64632"
+
+# Load environment variables from the .env file
+load_dotenv()
+
+# Access the API key using os.getenv()
+API_KEY = os.getenv("API_KEY")
+
 API_BASE_URL = f"https://v6.exchangerate-api.com/v6/{API_KEY}"
 CACHE_FILE = "rates_cache.json"
 CACHE_EXPIRY_MINUTES = 60
@@ -105,21 +110,13 @@ def get_rates(base_currency, force_fetch=False):
     
     return None
 
-def get_exchange_rate(from_currency, to_currency, rates):
+def find_similar_currencies(user_input):
     """
-    Calculates the exchange rate between two currencies using the retrieved rates.
-    Returns the rate or None if currencies are not found.
+    Finds and returns a list of similar currency codes using difflib.
     """
-    from_rate = rates.get(from_currency.upper())
-    to_rate = rates.get(to_currency.upper())
-    
-    if from_rate is None or to_rate is None:
-        return None
-    
-    # The API gives us rates relative to the base currency.
-    # To convert from one currency to another, we first convert to the base currency (rate/rate)
-    # and then to the target currency (rate*rate).
-    return to_rate / from_rate
+    all_codes = list(CURRENCY_DATA.keys())
+    # get_close_matches(word, possibilities, n, cutoff)
+    return difflib.get_close_matches(user_input.upper(), all_codes, n=3, cutoff=0.7)
 
 # --- CLI Commands using click ---
 @click.group()
@@ -137,31 +134,46 @@ def convert(amount, from_currency, to_currency, output):
     """Converts a given amount from one currency to another."""
     console = get_console()
 
+    # Check if 'from' currency exists first
+    from_currency_upper = from_currency.upper()
+    if from_currency_upper not in CURRENCY_DATA:
+        suggestions = find_similar_currencies(from_currency_upper)
+        rprint(f"[bold red]Error:[/bold red] The currency '{from_currency_upper}' is not supported.")
+        if suggestions:
+            rprint(f" • Did you mean one of these? [cyan]{', '.join(suggestions)}[/cyan]")
+        rprint(" • Use the [bold yellow]list[/bold yellow] command to see all supported currencies.")
+        return
+
     # Use the 'from' currency as the base for the API call
-    rates = get_rates(from_currency.upper())
+    rates = get_rates(from_currency_upper)
     if not rates:
         console.log("[bold red]Error:[/bold red] Could not fetch rates. Please check your API key or internet connection.")
         return
 
-    # Check if target currency exists
-    if to_currency.upper() not in rates:
-        console.log(f"[bold red]Error:[/bold red] Currency '{to_currency.upper()}' not found.")
+    # Check if 'to' currency exists
+    to_currency_upper = to_currency.upper()
+    if to_currency_upper not in rates:
+        suggestions = find_similar_currencies(to_currency_upper)
+        rprint(f"[bold red]Error:[/bold red] The currency '{to_currency_upper}' is not supported.")
+        if suggestions:
+            rprint(f" • Did you mean one of these? [cyan]{', '.join(suggestions)}[/cyan]")
+        rprint(" • Use the [bold yellow]list[/bold yellow] command to see all supported currencies.")
         return
 
     # The API provides direct conversion if the 'from' currency is the base
-    converted_amount = amount * rates[to_currency.upper()]
+    converted_amount = amount * rates[to_currency_upper]
     
     if output == 'json':
         result = {
-            "from_currency": from_currency.upper(),
-            "to_currency": to_currency.upper(),
+            "from_currency": from_currency_upper,
+            "to_currency": to_currency_upper,
             "amount": amount,
             "converted_amount": round(converted_amount, 2)
         }
         console.print(json.dumps(result, indent=2))
     else:
         # Default to text output
-        console.print(f"[bold green]{amount:,.2f} {from_currency.upper()} is {converted_amount:,.2f} {to_currency.upper()}[/bold green]")
+        console.print(f"[bold green]{amount:,.2f} {from_currency_upper} is {converted_amount:,.2f} {to_currency_upper}[/bold green]")
 
 @currency_cli.command()
 @click.argument("base_currency")
@@ -169,7 +181,18 @@ def convert(amount, from_currency, to_currency, output):
 def rates(base_currency, plain):
     """Shows the latest exchange rates for a given base currency."""
     console = get_console()
-    rates_data = get_rates(base_currency.upper())
+
+    # Check if base currency exists
+    base_currency_upper = base_currency.upper()
+    if base_currency_upper not in CURRENCY_DATA:
+        suggestions = find_similar_currencies(base_currency_upper)
+        rprint(f"[bold red]Error:[/bold red] The currency '{base_currency_upper}' is not supported.")
+        if suggestions:
+            rprint(f" • Did you mean one of these? [cyan]{', '.join(suggestions)}[/cyan]")
+        rprint(" • Use the [bold yellow]list[/bold yellow] command to see all supported currencies.")
+        return
+
+    rates_data = get_rates(base_currency_upper)
     
     if not rates_data:
         console.log("[bold red]Error:[/bold red] Could not fetch rates. Please check your API key or internet connection.")
@@ -179,7 +202,7 @@ def rates(base_currency, plain):
         console.print(json.dumps(rates_data, indent=2))
         return
 
-    table = Table(title=f"Exchange Rates for {base_currency.upper()}", style="cyan")
+    table = Table(title=f"Exchange Rates for {base_currency_upper}", style="cyan")
     table.add_column("Currency", style="magenta", justify="left")
     table.add_column("Rate", style="green", justify="right")
 
@@ -220,6 +243,10 @@ def search(query):
 
     if not found_matches:
         rprint(f"[bold red]No matches found for '{query}'.[/bold red]")
+        suggestions = find_similar_currencies(query)
+        if suggestions:
+            rprint(f" • Did you mean one of these? [cyan]{', '.join(suggestions)}[/cyan]")
+        rprint(" • Use the [bold yellow]list[/bold yellow] command to see all supported currencies.")
         return
         
     rprint(f"\n[bold green]Found {len(found_matches)} matches for '{query}':[/bold green]")
@@ -241,23 +268,38 @@ def live_convert(amount, from_currency, to_currency, interval):
 
     try:
         while True:
+            # Check if 'from' currency exists first
+            from_currency_upper = from_currency.upper()
+            if from_currency_upper not in CURRENCY_DATA:
+                suggestions = find_similar_currencies(from_currency_upper)
+                rprint(f"[bold red]Error:[/bold red] The currency '{from_currency_upper}' is not supported.")
+                if suggestions:
+                    rprint(f" • Did you mean one of these? [cyan]{', '.join(suggestions)}[/cyan]")
+                rprint(" • Use the [bold yellow]list[/bold yellow] command to see all supported currencies.")
+                break # Exit the loop if the currency is not supported
+
             # Force a fresh fetch from the API by passing force_fetch=True
-            rates = get_rates(from_currency.upper(), force_fetch=True)
+            rates = get_rates(from_currency_upper, force_fetch=True)
             if not rates:
                 console.log("[bold red]Error:[/bold red] Could not fetch rates. Retrying...")
                 time.sleep(interval)
                 continue
 
-            # Check if target currency exists
-            if to_currency.upper() not in rates:
-                console.log(f"[bold red]Error:[/bold red] Currency '{to_currency.upper()}' not found.")
-                break
+            # Check if 'to' currency exists
+            to_currency_upper = to_currency.upper()
+            if to_currency_upper not in rates:
+                suggestions = find_similar_currencies(to_currency_upper)
+                rprint(f"[bold red]Error:[/bold red] The currency '{to_currency_upper}' is not supported.")
+                if suggestions:
+                    rprint(f" • Did you mean one of these? [cyan]{', '.join(suggestions)}[/cyan]")
+                rprint(" • Use the [bold yellow]list[/bold yellow] command to see all supported currencies.")
+                break # Exit the loop if the currency is not supported
 
             # The API provides direct conversion if the 'from' currency is the base
-            converted_amount = amount * rates[to_currency.upper()]
+            converted_amount = amount * rates[to_currency_upper]
             
             # Print on a new line each time
-            console.print(f"[bold green]{amount:,.2f} {from_currency.upper()} is {converted_amount:,.2f} {to_currency.upper()} (Last updated: {datetime.now().strftime('%H:%M:%S')})[/bold green]")
+            console.print(f"[bold green]{amount:,.2f} {from_currency_upper} is {converted_amount:,.2f} {to_currency_upper} (Last updated: {datetime.now().strftime('%H:%M:%S')})[/bold green]")
             
             time.sleep(interval)
             
