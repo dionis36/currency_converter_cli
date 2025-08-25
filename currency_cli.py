@@ -1,0 +1,183 @@
+import os
+import json
+import time
+from datetime import datetime, timedelta
+
+import click
+import requests
+from rich.console import Console
+from rich.table import Table
+
+# --- Configuration ---
+# You need to get a free API key from https://www.exchangerate-api.com/
+# Sign up, get your key, and paste it here.
+API_KEY = "228e1e8b9a7f2a83d8f64632"
+API_BASE_URL = f"https://v6.exchangerate-api.com/v6/{API_KEY}"
+CACHE_FILE = "rates_cache.json"
+CACHE_EXPIRY_MINUTES = 60
+
+# --- Helper Functions ---
+def get_console():
+    """Returns a Rich Console instance."""
+    return Console()
+
+def fetch_rates_from_api(base_currency):
+    """
+    Fetches exchange rates from the API for a given base currency.
+    Returns the JSON data if successful, None otherwise.
+    """
+    url = f"{API_BASE_URL}/latest/{base_currency}"
+    try:
+        response = requests.get(url)
+        response.raise_for_status()  # Raise an exception for bad status codes
+        data = response.json()
+        if data.get("result") == "success":
+            return data
+        else:
+            get_console().log(f"[bold red]API Error:[/bold red] {data.get('error-type', 'Unknown error')}")
+            return None
+    except requests.exceptions.RequestException as e:
+        get_console().log(f"[bold red]Network Error:[/bold red] Could not connect to API. {e}")
+        return None
+
+def save_to_cache(data):
+    """Saves the fetched exchange rate data to a local cache file."""
+    data["timestamp"] = time.time()
+    try:
+        with open(CACHE_FILE, "w") as f:
+            json.dump(data, f)
+    except IOError as e:
+        get_console().log(f"[bold red]Cache Error:[/bold red] Could not write to cache file. {e}")
+
+def load_from_cache():
+    """Loads exchange rate data from the local cache file if it exists and is not expired."""
+    if not os.path.exists(CACHE_FILE):
+        return None
+
+    try:
+        with open(CACHE_FILE, "r") as f:
+            data = json.load(f)
+        
+        # Check if cache is expired
+        cached_time = data.get("timestamp")
+        if cached_time and (time.time() - cached_time) < (CACHE_EXPIRY_MINUTES * 60):
+            return data
+        else:
+            get_console().log("[yellow]Cache is expired. Fetching new rates...[/yellow]")
+            return None
+    except (IOError, json.JSONDecodeError) as e:
+        get_console().log(f"[bold red]Cache Error:[/bold red] Invalid cache file. {e}")
+        return None
+
+def get_rates(base_currency):
+    """
+    Retrieves exchange rates, using a cache for efficiency.
+    Returns the rates dictionary, or None if fetching fails.
+    """
+    # First, try to load from the cache
+    cached_data = load_from_cache()
+    if cached_data and cached_data.get("base_code") == base_currency:
+        get_console().log("[green]Using cached rates.[/green]")
+        return cached_data.get("conversion_rates")
+
+    # If cache is not available or expired, fetch from the API
+    data = fetch_rates_from_api(base_currency)
+    if data:
+        save_to_cache(data)
+        return data.get("conversion_rates")
+    
+    # Fallback to expired cache if API call fails
+    if cached_data and cached_data.get("base_code") == base_currency:
+        get_console().log("[yellow]API call failed. Falling back to expired cache.[/yellow]")
+        return cached_data.get("conversion_rates")
+    
+    return None
+
+def get_exchange_rate(from_currency, to_currency, rates):
+    """
+    Calculates the exchange rate between two currencies using the retrieved rates.
+    Returns the rate or None if currencies are not found.
+    """
+    from_rate = rates.get(from_currency.upper())
+    to_rate = rates.get(to_currency.upper())
+    
+    if from_rate is None or to_rate is None:
+        return None
+    
+    # The API gives us rates relative to the base currency.
+    # To convert from one currency to another, we first convert to the base currency (rate/rate)
+    # and then to the target currency (rate*rate).
+    return to_rate / from_rate
+
+# --- CLI Commands using click ---
+@click.group()
+@click.version_option(version="1.0.0", message="%(prog)s version %(version)s")
+def currency_cli():
+    """A simple CLI tool for converting currencies and checking rates."""
+    pass
+
+@currency_cli.command()
+@click.argument("amount", type=float)
+@click.argument("from_currency")
+@click.argument("to_currency")
+@click.option("--output", "-o", type=click.Choice(['text', 'json']), default='text', help="Specify the output format.")
+def convert(amount, from_currency, to_currency, output):
+    """Converts a given amount from one currency to another."""
+    console = get_console()
+
+    # Use the 'from' currency as the base for the API call
+    rates = get_rates(from_currency.upper())
+    if not rates:
+        console.log("[bold red]Error:[/bold red] Could not fetch rates. Please check your API key or internet connection.")
+        return
+
+    # Check if target currency exists
+    if to_currency.upper() not in rates:
+        console.log(f"[bold red]Error:[/bold red] Currency '{to_currency.upper()}' not found.")
+        return
+
+    # The API provides direct conversion if the 'from' currency is the base
+    converted_amount = amount * rates[to_currency.upper()]
+    
+    if output == 'json':
+        result = {
+            "from_currency": from_currency.upper(),
+            "to_currency": to_currency.upper(),
+            "amount": amount,
+            "converted_amount": round(converted_amount, 2)
+        }
+        console.print(json.dumps(result, indent=2))
+    else:
+        # Default to text output
+        console.print(f"[bold green]{amount:,.2f} {from_currency.upper()} is {converted_amount:,.2f} {to_currency.upper()}[/bold green]")
+
+@currency_cli.command()
+@click.argument("base_currency")
+@click.option("--plain", is_flag=True, default=False, help="Display rates as plain JSON instead of a table.")
+def rates(base_currency, plain):
+    """Shows the latest exchange rates for a given base currency."""
+    console = get_console()
+    rates_data = get_rates(base_currency.upper())
+    
+    if not rates_data:
+        console.log("[bold red]Error:[/bold red] Could not fetch rates. Please check your API key or internet connection.")
+        return
+
+    if plain:
+        console.print(json.dumps(rates_data, indent=2))
+        return
+
+    table = Table(title=f"Exchange Rates for {base_currency.upper()}", style="cyan")
+    table.add_column("Currency", style="magenta", justify="left")
+    table.add_column("Rate", style="green", justify="right")
+
+    for currency, rate in rates_data.items():
+        table.add_row(currency, f"{rate:,.4f}")
+
+    console.print(table)
+
+# --- Entry Point ---
+if __name__ == "__main__":
+    # This is needed to run the CLI with arguments passed via the script
+    # It allows you to run it like: `python your_script_name.py rates USD`
+    currency_cli()
