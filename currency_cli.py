@@ -1,3 +1,4 @@
+# currency_cli.py
 
 import os
 import json
@@ -10,6 +11,9 @@ from rich.console import Console
 from rich.table import Table
 from rich import print as rprint
 
+# Import the currency data from the separate file
+from currency_data import CURRENCY_DATA
+
 # --- Configuration ---
 # You need to get a free API key from https://www.exchangerate-api.com/
 # Sign up, get your key, and paste it here.
@@ -17,266 +21,6 @@ API_KEY = "228e1e8b9a7f2a83d8f64632"
 API_BASE_URL = f"https://v6.exchangerate-api.com/v6/{API_KEY}"
 CACHE_FILE = "rates_cache.json"
 CACHE_EXPIRY_MINUTES = 60
-
-# Data for currency codes and countries. Embedded for simplicity.
-# Sourced from a public domain list.
-CURRENCY_DATA = {
-    "AFN": "Afghanistan",
-    "EUR": "Åland Islands",
-    "ALL": "Albania",
-    "DZD": "Algeria",
-    "USD": "American Samoa",
-    "EUR": "Andorra",
-    "AOA": "Angola",
-    "XCD": "Anguilla",
-    "XCD": "Antigua and Barbuda",
-    "ARS": "Argentina",
-    "AMD": "Armenia",
-    "AWG": "Aruba",
-    "AUD": "Australia",
-    "EUR": "Austria",
-    "AZN": "Azerbaijan",
-    "BSD": "Bahamas (The)",
-    "BHD": "Bahrain",
-    "BDT": "Bangladesh",
-    "BBD": "Barbados",
-    "BYN": "Belarus",
-    "EUR": "Belgium",
-    "BZD": "Belize",
-    "XOF": "Benin",
-    "BMD": "Bermuda",
-    "INR": "Bhutan",
-    "BTN": "Bhutan",
-    "BOB": "Bolivia (Plurinational State of)",
-    "BOV": "Bolivia (Plurinational State of)",
-    "BAM": "Bosnia and Herzegovina",
-    "BWP": "Botswana",
-    "NOK": "Bouvet Island",
-    "BRL": "Brazil",
-    "USD": "British Indian Ocean Territory (The)",
-    "BND": "Brunei Darussalam",
-    "BGN": "Bulgaria",
-    "XOF": "Burkina Faso",
-    "BIF": "Burundi",
-    "CVE": "Cabo Verde",
-    "KHR": "Cambodia",
-    "XAF": "Cameroon",
-    "CAD": "Canada",
-    "KYD": "Cayman Islands (The)",
-    "XAF": "Central African Republic (The)",
-    "XAF": "Chad",
-    "CLP": "Chile",
-    "CLF": "Chile",
-    "CNY": "China",
-    "AUD": "Christmas Island",
-    "AUD": "Cocos (Keeling) Islands (The)",
-    "COP": "Colombia",
-    "COU": "Colombia",
-    "KMF": "Comoros (The)",
-    "CDF": "Congo (The Democratic Republic of the)",
-    "XAF": "Congo (The)",
-    "NZD": "Cook Islands (The)",
-    "CRC": "Costa Rica",
-    "XOF": "Côte d'Ivoire",
-    "HRK": "Croatia",
-    "CUP": "Cuba",
-    "CUC": "Cuba",
-    "ANG": "Curaçao",
-    "EUR": "Cyprus",
-    "CZK": "Czechia",
-    "DKK": "Denmark",
-    "DJF": "Djibouti",
-    "XCD": "Dominica",
-    "DOP": "Dominican Republic (The)",
-    "USD": "Ecuador",
-    "EGP": "Egypt",
-    "USD": "El Salvador",
-    "XAF": "Equatorial Guinea",
-    "ERN": "Eritrea",
-    "EUR": "Estonia",
-    "ETB": "Ethiopia",
-    "FKP": "Falkland Islands (The) [Malvinas]",
-    "DKK": "Faroe Islands (The)",
-    "FJD": "Fiji",
-    "EUR": "Finland",
-    "EUR": "France",
-    "EUR": "French Guiana",
-    "XPF": "French Polynesia",
-    "EUR": "French Southern Territories (The)",
-    "XAF": "Gabon",
-    "GMD": "Gambia (The)",
-    "GEL": "Georgia",
-    "EUR": "Germany",
-    "GHS": "Ghana",
-    "GIP": "Gibraltar",
-    "EUR": "Greece",
-    "DKK": "Greenland",
-    "XCD": "Grenada",
-    "EUR": "Guadeloupe",
-    "USD": "Guam",
-    "GTQ": "Guatemala",
-    "GBP": "Guernsey",
-    "GNF": "Guinea",
-    "XOF": "Guinea-Bissau",
-    "GYD": "Guyana",
-    "HTG": "Haiti",
-    "USD": "Haiti",
-    "AUD": "Heard Island and McDonald Islands",
-    "EUR": "Holy See (The)",
-    "HNL": "Honduras",
-    "HKD": "Hong Kong",
-    "HUF": "Hungary",
-    "ISK": "Iceland",
-    "INR": "India",
-    "IDR": "Indonesia",
-    "XDR": "International Monetary Fund (IMF) ",
-    "IRR": "Iran (Islamic Republic of)",
-    "IQD": "Iraq",
-    "EUR": "Ireland",
-    "GBP": "Isle of Man",
-    "ILS": "Israel",
-    "EUR": "Italy",
-    "JMD": "Jamaica",
-    "JPY": "Japan",
-    "GBP": "Jersey",
-    "JOD": "Jordan",
-    "KZT": "Kazakhstan",
-    "KES": "Kenya",
-    "AUD": "Kiribati",
-    "KPW": "Korea (the Democratic People's Republic of)",
-    "KRW": "Korea (the Republic of)",
-    "KWD": "Kuwait",
-    "KGS": "Kyrgyzstan",
-    "LAK": "Lao People's Democratic Republic (the)",
-    "EUR": "Latvia",
-    "LBP": "Lebanon",
-    "LSL": "Lesotho",
-    "ZAR": "Lesotho",
-    "LRD": "Liberia",
-    "LYD": "Libya",
-    "CHF": "Liechtenstein",
-    "EUR": "Lithuania",
-    "EUR": "Luxembourg",
-    "MOP": "Macao",
-    "MKD": "North Macedonia",
-    "MGA": "Madagascar",
-    "MWK": "Malawi",
-    "MYR": "Malaysia",
-    "MVR": "Maldives",
-    "XOF": "Mali",
-    "EUR": "Malta",
-    "USD": "Marshall Islands (The)",
-    "EUR": "Martinique",
-    "MRU": "Mauritania",
-    "MUR": "Mauritius",
-    "EUR": "Mayotte",
-    "MXN": "Mexico",
-    "MXV": "Mexico",
-    "USD": "Micronesia (Federated States of)",
-    "MDL": "Moldova (the Republic of)",
-    "EUR": "Monaco",
-    "MNT": "Mongolia",
-    "EUR": "Montenegro",
-    "XCD": "Montserrat",
-    "MAD": "Morocco",
-    "MZN": "Mozambique",
-    "MMK": "Myanmar",
-    "NAD": "Namibia",
-    "ZAR": "Namibia",
-    "AUD": "Nauru",
-    "NPR": "Nepal",
-    "EUR": "Netherlands (The)",
-    "XPF": "New Caledonia",
-    "NZD": "New Zealand",
-    "NIO": "Nicaragua",
-    "XOF": "Niger (The)",
-    "NGN": "Nigeria",
-    "NZD": "Niue",
-    "AUD": "Norfolk Island",
-    "USD": "Northern Mariana Islands (The)",
-    "NOK": "Norway",
-    "OMR": "Oman",
-    "PKR": "Pakistan",
-    "USD": "Palau",
-    "PAB": "Panama",
-    "USD": "Panama",
-    "PGK": "Papua New Guinea",
-    "PYG": "Paraguay",
-    "PEN": "Peru",
-    "PHP": "Philippines (The)",
-    "NZD": "Pitcairn",
-    "PLN": "Poland",
-    "EUR": "Portugal",
-    "USD": "Puerto Rico",
-    "QAR": "Qatar",
-    "EUR": "Réunion",
-    "RON": "Romania",
-    "RUB": "Russian Federation (The)",
-    "RWF": "Rwanda",
-    "EUR": "Saint Barthélemy",
-    "SHP": "Saint Helena, Ascension and Tristan da Cunha",
-    "XCD": "Saint Kitts and Nevis",
-    "XCD": "Saint Lucia",
-    "EUR": "Saint Martin (French part)",
-    "EUR": "Saint Pierre and Miquelon",
-    "XCD": "Saint Vincent and the Grenadines",
-    "WST": "Samoa",
-    "EUR": "San Marino",
-    "STN": "Sao Tome and Principe",
-    "SAR": "Saudi Arabia",
-    "XOF": "Senegal",
-    "RSD": "Serbia",
-    "SCR": "Seychelles",
-    "SLL": "Sierra Leone",
-    "SGD": "Singapore",
-    "ANG": "Sint Maarten (Dutch part)",
-    "SBD": "Solomon Islands",
-    "SOS": "Somalia",
-    "ZAR": "South Africa",
-    "SSP": "South Sudan",
-    "EUR": "Spain",
-    "LKR": "Sri Lanka",
-    "SDG": "Sudan (The)",
-    "SRD": "Suriname",
-    "NOK": "Svalbard and Jan Mayen",
-    "SZL": "Eswatini",
-    "SEK": "Sweden",
-    "CHE": "Switzerland",
-    "CHW": "Switzerland",
-    "SYP": "Syrian Arab Republic",
-    "TWD": "Taiwan (Province of China)",
-    "TJS": "Tajikistan",
-    "TZS": "Tanzania, United Republic of",
-    "THB": "Thailand",
-    "USD": "Timor-Leste",
-    "XOF": "Togo",
-    "NZD": "Tokelau",
-    "TOP": "Tonga",
-    "TTD": "Trinidad and Tobago",
-    "TND": "Tunisia",
-    "TRY": "Turkey",
-    "TMT": "Turkmenistan",
-    "AUD": "Turks and Caicos Islands",
-    "NZD": "Tuvalu",
-    "UGX": "Uganda",
-    "UAH": "Ukraine",
-    "AED": "United Arab Emirates",
-    "GBP": "United Kingdom of Great Britain and Northern Ireland (The)",
-    "USD": "United States Minor Outlying Islands (The)",
-    "USD": "United States of America (The)",
-    "UYU": "Uruguay",
-    "UZS": "Uzbekistan",
-    "VUV": "Vanuatu",
-    "VES": "Venezuela (Bolivarian Republic of)",
-    "VND": "Viet Nam",
-    "USD": "Virgin Islands (British)",
-    "USD": "Virgin Islands (U.S.)",
-    "WST": "Wallis and Futuna",
-    "XAF": "Western Sahara",
-    "YER": "Yemen",
-    "ZMW": "Zambia",
-    "ZWL": "Zimbabwe",
-}
 
 # --- Helper Functions ---
 def get_console():
@@ -331,16 +75,21 @@ def load_from_cache():
         get_console().log(f"[bold red]Cache Error:[/bold red] Invalid cache file. {e}")
         return None
 
-def get_rates(base_currency):
+def get_rates(base_currency, force_fetch=False):
     """
     Retrieves exchange rates, using a cache for efficiency.
     Returns the rates dictionary, or None if fetching fails.
+    
+    Args:
+        base_currency (str): The currency to get rates for.
+        force_fetch (bool): If True, bypasses the cache and fetches from the API.
     """
-    # First, try to load from the cache
-    cached_data = load_from_cache()
-    if cached_data and cached_data.get("base_code") == base_currency:
-        get_console().log("[green]Using cached rates.[/green]")
-        return cached_data.get("conversion_rates")
+    if not force_fetch:
+        # First, try to load from the cache
+        cached_data = load_from_cache()
+        if cached_data and cached_data.get("base_code") == base_currency:
+            get_console().log("[green]Using cached rates.[/green]")
+            return cached_data.get("conversion_rates")
 
     # If cache is not available or expired, fetch from the API
     data = fetch_rates_from_api(base_currency)
@@ -349,6 +98,7 @@ def get_rates(base_currency):
         return data.get("conversion_rates")
     
     # Fallback to expired cache if API call fails
+    cached_data = load_from_cache()
     if cached_data and cached_data.get("base_code") == base_currency:
         get_console().log("[yellow]API call failed. Falling back to expired cache.[/yellow]")
         return cached_data.get("conversion_rates")
@@ -480,6 +230,42 @@ def search(query):
         table.add_row(code, country)
 
     console.print(table)
+
+@currency_cli.command(name="live-convert")
+@click.argument("amount", type=float)
+@click.argument("from_currency")
+@click.argument("to_currency")
+@click.option("--interval", "-i", default=5, type=float, help="The refresh interval in seconds.")
+def live_convert(amount, from_currency, to_currency, interval):
+    """Continuously converts a given amount and updates in real-time.
+    
+    Press Ctrl+C to exit."""
+    console = get_console()
+
+    try:
+        while True:
+            # Force a fresh fetch from the API by passing force_fetch=True
+            rates = get_rates(from_currency.upper(), force_fetch=True)
+            if not rates:
+                console.log("[bold red]Error:[/bold red] Could not fetch rates. Retrying...")
+                time.sleep(interval)
+                continue
+
+            # Check if target currency exists
+            if to_currency.upper() not in rates:
+                console.log(f"[bold red]Error:[/bold red] Currency '{to_currency.upper()}' not found.")
+                break
+
+            # The API provides direct conversion if the 'from' currency is the base
+            converted_amount = amount * rates[to_currency.upper()]
+            
+            # Print on a new line each time
+            console.print(f"[bold green]{amount:,.2f} {from_currency.upper()} is {converted_amount:,.2f} {to_currency.upper()} (Last updated: {datetime.now().strftime('%H:%M:%S')})[/bold green]")
+            
+            time.sleep(interval)
+            
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Live conversion stopped.[/yellow]")
 
 
 # --- Entry Point ---
